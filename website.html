@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paste box, BFS and DFS</title>
+<style>
+  :root { --bg: #f4f6fb; --card: #fff; --text: #1d2440; --muted: #5d6684; --accent: #3f51c9; --on: #fff; --line: #d5daea; color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141828; --card: #1e2439; --text: #e8ebf7; --muted: #a3abc8; --accent: #9aa8ff; --on: #141828; --line: #333b59; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 1rem/1.6 system-ui, sans-serif; }
+  main { max-width: 42rem; margin: auto; padding: 14vh 1.25rem 2rem; }
+  h1 { text-align: center; font-weight: 600; font-size: 2rem; }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 1.25rem; padding: 1rem; }
+  .box:focus-within { border-color: var(--accent); }
+  textarea { width: 100%; min-height: 9rem; border: 0; outline: 0; resize: vertical; background: transparent; color: inherit; font: inherit; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; color: var(--muted); }
+  button { font: inherit; padding: 0.45rem 1rem; border-radius: 0.6rem; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+  #go { background: var(--accent); border-color: var(--accent); color: var(--on); }
+  a { color: var(--accent); overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Enter a link</h1>
+  <div class="box">
+    <textarea id="input" aria-label="Paste text or HTML" placeholder="Paste text or HTML here"></textarea>
+    <div class="row">
+      <span id="count">0 characters</span>
+      <span>
+        <button type="button" id="clear">Clear</button>
+        
+        <button type="button" onclick="run('bfs')">Crawl BFS</button>
+        <button type="button" onclick="run('dfs')">Crawl DFS</button>
+      </span>
+    </div>
+  </div>
+  <p id="status" aria-live="polite"></p>
+  <ul id="links"></ul>
+
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const update = () => $('count').textContent = $('input').value.length + ' characters';
+  $('input').addEventListener('input', update);
+
+  const findUrls = () => $('input').value.match(/https?:\/\/[^\s"'<>]+/g) || [];
+
+  function show(urls) {
+    $('links').replaceChildren(...urls.map(url => {
+      const li = document.createElement('li');
+      const a = document.createElement('a');
+      a.href = a.textContent = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      li.append(a);
+      return li;
+    }));
+  }
+
+  $('go').onclick = () => {
+    const found = findUrls();
+    const unique = [...new Set(found.map(u => u.replace(/[.,;:!?)\]]+$/, '')))];
+    show(unique);
+    $('status').textContent = unique.length ? 'Links found: ' + unique.length : 'No links found. Links need to start with http:// or https://';
+  };
+
+  $('clear').onclick = () => {
+    $('input').value = $('status').textContent = '';
+    $('links').replaceChildren();
+    update();
+  };
+
+  async function run(method) {
+    const url = findUrls()[0];
+    show([]);
+    if (!url) {
+      $('status').textContent = 'Paste a URL starting with http:// or https://';
+      return;
+    }
+    $('status').textContent = 'Fetching Links...';
+    try {
+      const response = await fetch('/crawl?method=' + method + '&url=' + encodeURIComponent(url));
+      const data = await response.json();
+      if (!response.ok || data.error) {
+        throw new Error(data.error || 'Crawl request failed');
+      }
+      const links = data.links || [];
+      show(links);
+      $('status').textContent = method.toUpperCase() + ': ' + links.length +
+        ' links from ' + data.visited.length + ' pages, ' + data.errors.length + ' pages failed';
+    } catch {
+      $('status').textContent = 'Could not crawl. Check that app.py is running.';
+    }
+  }
+</script>
+</body>
+</html>
